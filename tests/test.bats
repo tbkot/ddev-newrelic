@@ -66,6 +66,9 @@ health_checks() {
   assert_output --partial "New Relic PHP extension enabled"
   assert_output --partial "New Relic daemon running"
 
+  run ddev exec 'php -r "1;" && test -s /var/log/newrelic/php_agent.log'
+  assert_success
+
   run ddev newrelic off
   assert_success
 

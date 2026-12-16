@@ -8,6 +8,7 @@
 - [Overview](#overview)
 - [Installation](#installation)
 - [Usage](#usage)
+- [Troubleshooting](#troubleshooting)
 
 ## Overview
 
@@ -29,7 +30,7 @@ After installation, make sure to commit the `.ddev` directory to version control
 - From the New Relic's control panel, get the Licence key from your Account -> API Keys.<br>
   Use the "Create a key" button and select `Ingest - Licence` as Key type.
 - Configure DDEV with the credentials,
-  `ddev config global --web-environment-add="NEWRELIC_LICENSE_KEY=<licence_key>, NEWRELIC_APPNAME=<appname>"`.
+  `ddev config global --web-environment-add="NEWRELIC_LICENSE_KEY=<licence_key>,NEWRELIC_APPNAME=<appname>"`.
   The `NEWRELIC_APPNAME` could be any alphanumeric string; New Relic will create a corresponding entity that can be
   found in the UI.<br>
   It’s easiest to do this globally, but you can do the same thing at the project level using
@@ -64,6 +65,31 @@ build output:
 
 After the fix, run `ddev restart` again. To return to the latest version, delete
 `.ddev/docker-compose.newrelic-version.yaml`.
+
+## Troubleshooting
+
+`NEWRELIC_LICENSE_KEY and NEWRELIC_APPNAME environment variables must be set`: check that both variables are set, and
+that there is no space after the comma in `--web-environment-add`. Then run `ddev restart`.
+
+The license key must be an `Ingest - Licence` key, not a `User` key.
+
+To see the configured values, run this after `ddev newrelic on`:
+
+```bash
+ddev exec "php -i | grep -E 'newrelic.license|newrelic.appname'"
+```
+
+To check the connection to New Relic, read the daemon log. `response code: 401` means that the license key is wrong.
+
+```bash
+ddev exec cat /var/log/newrelic/newrelic-daemon.log
+```
+
+For errors from the PHP agent, read the agent log:
+
+```bash
+ddev exec cat /var/log/newrelic/php_agent.log
+```
 
 ## Credits
 
