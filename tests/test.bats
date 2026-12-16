@@ -178,6 +178,41 @@ teardown() {
   assert_output --partial "Preset set to 'drupal'"
 }
 
+@test "status shows connection result" {
+  set -eu -o pipefail
+  run ddev add-on get "${DIR}"
+  assert_success
+  run ddev restart -y
+  assert_success
+  run ddev newrelic on
+  assert_success
+
+  # The dummy license key is rejected
+  run ddev exec 'php -r "1;" && sleep 10'
+  assert_success
+  run ddev newrelic status
+  assert_output --partial "Connection: failed, license key rejected (401)"
+
+  # A successful connection cannot be made without a real key, so add its log line
+  run ddev exec "echo \"Info: app '${PROJNAME}' connected with run id 'test'\" | sudo tee -a /var/log/newrelic/newrelic-daemon.log"
+  assert_success
+  run ddev newrelic status
+  assert_output --partial "Connection: OK"
+
+  run ddev exec "echo \"Warning: app '${PROJNAME}' connect attempt returned timeout\" | sudo tee -a /var/log/newrelic/newrelic-daemon.log"
+  assert_success
+  run ddev newrelic status
+  assert_output --partial "Connection: failed, timeout"
+
+  # Results from before a daemon restart are ignored
+  run ddev newrelic off
+  assert_success
+  run ddev newrelic on
+  assert_success
+  run ddev newrelic status
+  refute_output --partial "Connection: failed, timeout"
+}
+
 # bats test_tags=release
 @test "install from release" {
   set -eu -o pipefail
