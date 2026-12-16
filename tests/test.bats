@@ -34,6 +34,8 @@ setup() {
   cd "${TESTDIR}"
   run ddev config --project-name="${PROJNAME}" --project-tld=ddev.site
   assert_success
+  run ddev config --web-environment-add="NEWRELIC_LICENSE_KEY=0000000000000000000000000000000000000000,NEWRELIC_APPNAME=${PROJNAME}"
+  assert_success
   run ddev start -y
   assert_success
 }
@@ -50,6 +52,38 @@ health_checks() {
   DDEV_DEBUG=true run ddev launch
   assert_success
   assert_output --partial "FULLURL https://${PROJNAME}.ddev.site"
+
+  run ddev newrelic status
+  assert_success
+  assert_output --partial "New Relic PHP extension disabled"
+
+  run ddev newrelic on
+  assert_success
+  refute_output --partial "command not found"
+
+  run ddev newrelic status
+  assert_success
+  assert_output --partial "New Relic PHP extension enabled"
+  assert_output --partial "New Relic daemon running"
+
+  run ddev newrelic off
+  assert_success
+
+  run ddev newrelic status
+  assert_success
+  assert_output --partial "New Relic PHP extension disabled"
+  assert_output --partial "New Relic daemon not running"
+
+  run ddev newrelic
+  assert_success
+  assert_output --partial "Usage:"
+
+  run ddev newrelic bogus
+  assert_failure
+}
+
+set_agent_version() {
+  printf 'services:\n  web:\n    build:\n      args:\n        NEWRELIC_AGENT_VERSION: "%s"\n' "$1" > .ddev/docker-compose.newrelic-version.yaml
 }
 
 teardown() {
@@ -72,6 +106,31 @@ teardown() {
   run ddev restart -y
   assert_success
   health_checks
+}
+
+@test "agent version pin" {
+  set -eu -o pipefail
+  run ddev add-on get "${DIR}"
+  assert_success
+
+  # Wrong format
+  set_agent_version "12.14"
+  run ddev restart -y
+  assert_failure
+  assert_output --partial "Invalid NEWRELIC_AGENT_VERSION '12.14'"
+
+  # Correct format, version does not exist
+  set_agent_version "99.0.0.0"
+  run ddev restart -y
+  assert_failure
+  assert_output --partial "New Relic agent download failed"
+
+  set_agent_version "12.14.0.44"
+  run ddev restart -y
+  assert_success
+  run ddev exec 'php -d extension=newrelic.so -r "echo phpversion(\"newrelic\");"'
+  assert_success
+  assert_output --partial "12.14.0.44"
 }
 
 # bats test_tags=release

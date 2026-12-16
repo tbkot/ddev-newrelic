@@ -5,19 +5,32 @@
 # NR_INSTALL_PHPLIST overrides the installer's PATH scan, but its entries must
 # be directories containing a binary literally named "php", so expose the
 # project PHP through a temporary directory with a "php" symlink.
-RUN NEW_RELIC_DIR=$(curl -s 'https://download.newrelic.com/php_agent/release/' | grep -o 'newrelic-php5.*\linux.tar.gz' | sed -e 's/^.*>//;s/<[^>]*>//g' | sed 's/\.tar\.gz//') && \
-    curl -L https://download.newrelic.com/php_agent/release/$NEW_RELIC_DIR.tar.gz | tar -C /tmp -zx && \
+# Empty value installs the latest agent release. Set a version such as
+# 12.14.0.44 to pin it.
+ARG NEWRELIC_AGENT_VERSION=""
+# After the install, a minimal ini replaces the installer's ini files and is not
+# linked into conf.d, so the agent stays disabled until "ddev newrelic on".
+RUN if [ -n "${NEWRELIC_AGENT_VERSION}" ] && ! echo "${NEWRELIC_AGENT_VERSION}" | grep -qE '^[0-9]+(\.[0-9]+){3}$'; then \
+        echo "Invalid NEWRELIC_AGENT_VERSION '${NEWRELIC_AGENT_VERSION}'. Expected format: 12.14.0.44" >&2; \
+        exit 1; \
+    fi && \
+    if [ -n "${NEWRELIC_AGENT_VERSION}" ]; then \
+        NEW_RELIC_DIR="newrelic-php5-${NEWRELIC_AGENT_VERSION}-linux"; \
+        NEW_RELIC_URL="https://download.newrelic.com/php_agent/archive/${NEWRELIC_AGENT_VERSION}"; \
+    else \
+        NEW_RELIC_URL="https://download.newrelic.com/php_agent/release"; \
+        NEW_RELIC_DIR=$(curl -fsS "${NEW_RELIC_URL}/" | grep -o 'newrelic-php5-[0-9.]*-linux' | head -n 1); \
+    fi && \
+    if ! curl -fL -o /tmp/newrelic-php5-agent.tar.gz "${NEW_RELIC_URL}/${NEW_RELIC_DIR}.tar.gz"; then \
+        echo "New Relic agent download failed (NEWRELIC_AGENT_VERSION='${NEWRELIC_AGENT_VERSION}', empty means latest). On a 404 error, check that the version exists: https://download.newrelic.com/php_agent/archive/" >&2; \
+        exit 1; \
+    fi && \
+    tar -C /tmp -zxf /tmp/newrelic-php5-agent.tar.gz && \
     mkdir -p /tmp/nr-php-bin && \
     ln -s /usr/bin/php${DDEV_PHP_VERSION} /tmp/nr-php-bin/php && \
-    sudo NR_INSTALL_USE_CP_NOT_LN=1 NR_INSTALL_SILENT=true NR_INSTALL_PHPLIST=/tmp/nr-php-bin /tmp/$NEW_RELIC_DIR/newrelic-install install && \
-    rm -rf /tmp/newrelic-php5-* /tmp/nr-php-bin
-
-RUN if [ -f /etc/php/${DDEV_PHP_VERSION}/cli/conf.d/newrelic.ini ]; then \
-        mv /etc/php/${DDEV_PHP_VERSION}/cli/conf.d/newrelic.ini /etc/php/${DDEV_PHP_VERSION}/mods-available/newrelic.ini; \
-    elif [ -f /etc/php/${DDEV_PHP_VERSION}/fpm/conf.d/newrelic.ini ]; then \
-        mv /etc/php/${DDEV_PHP_VERSION}/fpm/conf.d/newrelic.ini /etc/php/${DDEV_PHP_VERSION}/mods-available/newrelic.ini; \
-    fi && \
-    find /etc/php -name newrelic.ini -not -path '*/mods-available/*' -delete
-
-RUN cp /etc/newrelic/newrelic.cfg.template /etc/newrelic/newrelic.cfg
-RUN sudo /etc/init.d/newrelic-daemon stop
+    NR_INSTALL_USE_CP_NOT_LN=1 NR_INSTALL_SILENT=true NR_INSTALL_PHPLIST=/tmp/nr-php-bin /tmp/$NEW_RELIC_DIR/newrelic-install install && \
+    rm -rf /tmp/newrelic-php5-* /tmp/nr-php-bin && \
+    find /etc/php -name '*newrelic.ini' -delete && \
+    printf '%s\n' 'extension = "newrelic.so"' 'newrelic.daemon.logfile = "/var/log/newrelic/newrelic-daemon.log"' \
+        > /etc/php/${DDEV_PHP_VERSION}/mods-available/newrelic.ini && \
+    cp /etc/newrelic/newrelic.cfg.template /etc/newrelic/newrelic.cfg
