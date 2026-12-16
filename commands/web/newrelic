@@ -14,6 +14,7 @@ NEWRELIC_DIR="/var/www/html/.ddev/newrelic"
 PRESETS_DIR="${NEWRELIC_DIR}/presets"
 PRESET_FILE="${NEWRELIC_DIR}/preset"
 APPNAME="${NEWRELIC_APPNAME:-${DDEV_SITENAME}}"
+DAEMON_LOG_FILE="/var/log/newrelic/newrelic-daemon.log"
 
 function set_or_replace() {
   local key="$1"
@@ -105,6 +106,32 @@ function disable_newrelic {
   exit
 }
 
+# Report the result of the last connection attempt since the daemon started.
+function get_connection_status {
+  local line
+  line=$(awk -v app="app '${APPNAME}' " '
+    /daemon listening on/ { last = "" }
+    index($0, app) && /connected with run id|connect attempt returned/ { last = $0 }
+    END { print last }
+  ' "$DAEMON_LOG_FILE" 2>/dev/null)
+
+  case "$line" in
+    "")
+      echo "Connection: no attempt yet. Open a page of the site, then run status again."
+      ;;
+    *"connected with run id"*)
+      echo "Connection: OK"
+      ;;
+    *"response code: 401"*)
+      echo "Connection: failed, license key rejected (401). Use an 'Ingest - Licence' key, then run 'ddev restart'."
+      ;;
+    *)
+      line="${line#*connect attempt returned }"
+      echo "Connection: failed, ${line%; *}"
+      ;;
+  esac
+}
+
 function get_newrelic_status {
   php -m | grep -q "newrelic" >/dev/null 2>&1
   phpstatus=$?
@@ -118,6 +145,7 @@ function get_newrelic_status {
   daemonstatus=$?
   if [ ${daemonstatus} -eq 0 ]; then
     echo "New Relic daemon running"
+    get_connection_status
   else
     echo "New Relic daemon not running"
   fi

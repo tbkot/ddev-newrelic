@@ -97,7 +97,8 @@ To see the configured values, run this after `ddev newrelic on`:
 ddev exec "php -i | grep -E 'newrelic.license|newrelic.appname'"
 ```
 
-To check the connection to New Relic, read the daemon log. `response code: 401` means that the license key is wrong.
+`ddev newrelic status` shows the result of the last connection to New Relic, such as a rejected license key. The
+connection starts when PHP handles its first request after `ddev newrelic on`. For details, read the daemon log:
 
 ```bash
 ddev exec cat /var/log/newrelic/newrelic-daemon.log
