@@ -136,6 +136,48 @@ teardown() {
   assert_output --partial "12.14.0.44"
 }
 
+@test "default app name and presets" {
+  set -eu -o pipefail
+  run ddev add-on get "${DIR}"
+  assert_success
+  run ddev restart -y
+  assert_success
+
+  run ddev exec 'unset NEWRELIC_APPNAME; /mnt/ddev_config/commands/web/newrelic on && php -i | grep "^newrelic.appname"'
+  assert_success
+  assert_output --partial "newrelic.appname => ${PROJNAME}"
+
+  run ddev newrelic preset wordpress
+  assert_success
+  run ddev exec 'php -i | grep -E "^newrelic\.(framework|transaction_tracer\.threshold) "'
+  assert_output --partial "newrelic.framework => wordpress"
+  assert_output --partial "newrelic.transaction_tracer.threshold => 0"
+
+  # The preset is kept after a restart, and no old settings stay after a change
+  run ddev restart -y
+  assert_success
+  run ddev newrelic on
+  assert_success
+  run ddev newrelic status
+  assert_output --partial "Preset: wordpress"
+
+  run ddev newrelic preset none
+  assert_success
+  run ddev exec 'php -i | grep "^newrelic.transaction_tracer.threshold "'
+  assert_output --partial "apdex_f"
+
+  run ddev newrelic preset bogus
+  assert_failure
+
+  # Detection from the project type
+  run ddev config --project-type=drupal11
+  assert_success
+  run ddev restart -y
+  assert_success
+  run ddev newrelic preset
+  assert_output --partial "Preset set to 'drupal'"
+}
+
 # bats test_tags=release
 @test "install from release" {
   set -eu -o pipefail

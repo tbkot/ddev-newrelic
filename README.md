@@ -8,6 +8,7 @@
 - [Overview](#overview)
 - [Installation](#installation)
 - [Usage](#usage)
+- [Framework presets](#framework-presets)
 - [Troubleshooting](#troubleshooting)
 
 ## Overview
@@ -30,13 +31,30 @@ After installation, make sure to commit the `.ddev` directory to version control
 - From the New Relic's control panel, get the Licence key from your Account -> API Keys.<br>
   Use the "Create a key" button and select `Ingest - Licence` as Key type.
 - Configure DDEV with the credentials,
-  `ddev config global --web-environment-add="NEWRELIC_LICENSE_KEY=<licence_key>,NEWRELIC_APPNAME=<appname>"`.
-  The `NEWRELIC_APPNAME` could be any alphanumeric string; New Relic will create a corresponding entity that can be
+  `ddev config global --web-environment-add="NEWRELIC_LICENSE_KEY=<licence_key>"`.
+  `NEWRELIC_APPNAME` is optional and defaults to the DDEV project name. It could be any alphanumeric string; New Relic will create a corresponding entity that can be
   found in the UI.<br>
   It’s easiest to do this globally, but you can do the same thing at the project level using
   `ddev config --web-environment-add`. Or create any `.env` file in `.ddev` directory with the corresponding variables.
 - `ddev start`
 - `ddev newrelic on` to enable, `ddev newrelic off` to disable, `ddev newrelic status` to see status
+
+### Framework presets
+
+A preset is a set of agent settings for local development. All presets trace every request, lower the query explain
+threshold to 50 ms and enable code level metrics. Framework presets add framework settings on top.
+
+```bash
+ddev newrelic preset            # detect from the DDEV project type
+ddev newrelic preset wordpress  # choose a preset
+ddev newrelic preset list       # show available presets
+ddev newrelic preset none       # back to the agent defaults
+```
+
+Available presets: `common`, `drupal`, `drupal7`, `wordpress`, `laravel`, `symfony`, `magento2`.
+
+The choice is saved in `.ddev/newrelic/preset` and used on every `ddev newrelic on`. To change a preset, edit its file
+in `.ddev/newrelic/presets` and remove the `#ddev-generated` line, so that add-on updates do not overwrite it.
 
 ### Pinning the agent version
 
@@ -68,8 +86,8 @@ After the fix, run `ddev restart` again. To return to the latest version, delete
 
 ## Troubleshooting
 
-`NEWRELIC_LICENSE_KEY and NEWRELIC_APPNAME environment variables must be set`: check that both variables are set, and
-that there is no space after the comma in `--web-environment-add`. Then run `ddev restart`.
+`NEWRELIC_LICENSE_KEY environment variable must be set`: check that the variable is set. If you set several variables
+in `--web-environment-add`, do not put a space after the comma. Then run `ddev restart`.
 
 The license key must be an `Ingest - Licence` key, not a `User` key.
 
