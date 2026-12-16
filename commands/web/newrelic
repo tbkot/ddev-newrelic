@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 
 ## #ddev-generated: Remove this line to take over this script
-## Description: Enable or disable the New Relic PHP agent
-## Usage: newrelic on|off|enable|disable|status
-## Example: "ddev newrelic on", "ddev newrelic off", "ddev newrelic status"
+## Description: Enable, disable or configure the New Relic PHP agent
+## Usage: newrelic on|off|enable|disable|status|preset
+## Example: "ddev newrelic on", "ddev newrelic off", "ddev newrelic status", "ddev newrelic preset"
 ## ExecRaw: false
 ## Flags: []
-## AutocompleteTerms: ["on","off","enable","disable","status"]
+## AutocompleteTerms: ["on","off","enable","disable","status","preset"]
 
 MODS_AVAILABLE_INI_FILE="/etc/php/${DDEV_PHP_VERSION}/mods-available/newrelic.ini"
+BASE_INI_FILE="/etc/newrelic/newrelic.ini.base"
+NEWRELIC_DIR="/var/www/html/.ddev/newrelic"
+PRESETS_DIR="${NEWRELIC_DIR}/presets"
+PRESET_FILE="${NEWRELIC_DIR}/preset"
+APPNAME="${NEWRELIC_APPNAME:-${DDEV_SITENAME}}"
 
 function set_or_replace() {
   local key="$1"
@@ -20,18 +25,75 @@ function set_or_replace() {
   fi
 }
 
-function enable_newrelic {
-  if [ -z ${NEWRELIC_LICENSE_KEY} ] || [ -z ${NEWRELIC_APPNAME} ]; then
-    echo "NEWRELIC_LICENSE_KEY and NEWRELIC_APPNAME environment variables must be set" >&2
+function saved_preset {
+  if [ -f "$PRESET_FILE" ]; then cat "$PRESET_FILE"; fi
+}
+
+function detect_preset {
+  case "${DDEV_PROJECT_TYPE}" in
+    drupal6|drupal7) echo "drupal7" ;;
+    drupal*) echo "drupal" ;;
+    wordpress|laravel|symfony|magento2) echo "${DDEV_PROJECT_TYPE}" ;;
+    *) echo "common" ;;
+  esac
+}
+
+# The common preset is applied first, then the framework preset on top of it.
+function apply_preset {
+  local preset
+  preset="$(saved_preset)"
+  [ -n "$preset" ] || return 0
+  if [ ! -f "${PRESETS_DIR}/${preset}.ini" ]; then
+    echo "Preset '${preset}' not found in .ddev/newrelic/presets" >&2
     exit 1
   fi
+  local files=("${PRESETS_DIR}/common.ini")
+  [ "$preset" = "common" ] || files+=("${PRESETS_DIR}/${preset}.ini")
+  grep -h '^newrelic\.' "${files[@]}" >> "$MODS_AVAILABLE_INI_FILE"
+}
+
+function set_preset {
+  local preset="${1:-$(detect_preset)}"
+  case "$preset" in
+    list)
+      for file in "${PRESETS_DIR}"/*.ini; do basename "$file" .ini; done
+      return
+      ;;
+    none)
+      rm -f "$PRESET_FILE"
+      echo "Preset removed"
+      ;;
+    *)
+      if [[ ! "$preset" =~ ^[a-z0-9_-]+$ ]] || [ ! -f "${PRESETS_DIR}/${preset}.ini" ]; then
+        echo "Unknown preset: ${preset}. Run 'ddev newrelic preset list'." >&2
+        exit 1
+      fi
+      echo "$preset" > "$PRESET_FILE"
+      echo "Preset set to '${preset}'"
+      ;;
+  esac
+  if php -m | grep -q "newrelic"; then
+    enable_newrelic
+  else
+    echo "Run 'ddev newrelic on' to use it"
+  fi
+}
+
+function enable_newrelic {
+  if [ -z "${NEWRELIC_LICENSE_KEY}" ]; then
+    echo "NEWRELIC_LICENSE_KEY environment variable must be set" >&2
+    exit 1
+  fi
+  # Start from the clean ini so that settings of a previous preset do not stay
+  cat "$BASE_INI_FILE" > "$MODS_AVAILABLE_INI_FILE"
   set_or_replace "newrelic.license" "${NEWRELIC_LICENSE_KEY}"
-  set_or_replace "newrelic.appname" "${NEWRELIC_APPNAME}"
+  set_or_replace "newrelic.appname" "${APPNAME}"
+  apply_preset
   phpdismod xhprof xdebug blackfire
   phpenmod -v ${DDEV_PHP_VERSION} newrelic
   sudo /etc/init.d/newrelic-daemon start
   killall -USR2 php-fpm
-  echo "✅ Enabled New Relic PHP extension and started daemon"
+  echo "✅ Enabled New Relic PHP extension and started daemon (app name: ${APPNAME})"
   exit
 }
 
@@ -59,10 +121,15 @@ function get_newrelic_status {
   else
     echo "New Relic daemon not running"
   fi
+
+  echo "App name: ${APPNAME}"
+  local preset
+  preset="$(saved_preset)"
+  echo "Preset: ${preset:-none}"
 }
 
 function usage {
-  echo "Usage: ddev newrelic [on|off|status]"
+  echo "Usage: ddev newrelic [on|off|status|preset [name|list|none]]"
 }
 
 case ${1:-} in
@@ -74,6 +141,9 @@ case ${1:-} in
     ;;
   status)
     get_newrelic_status
+    ;;
+  preset)
+    set_preset "${2:-}"
     ;;
   "")
     usage

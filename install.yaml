@@ -3,6 +3,13 @@ name: newrelic
 project_files:
   - commands/web/newrelic
   - web-build/Dockerfile.newrelic
+  - newrelic/presets/common.ini
+  - newrelic/presets/drupal.ini
+  - newrelic/presets/drupal7.ini
+  - newrelic/presets/wordpress.ini
+  - newrelic/presets/laravel.ini
+  - newrelic/presets/symfony.ini
+  - newrelic/presets/magento2.ini
 post_install_actions:
   - chmod +x commands/web/newrelic
   - echo "✅ DDEV New Relic add-on installed. Run 'ddev newrelic on' to enable."

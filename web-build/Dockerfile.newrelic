@@ -35,5 +35,6 @@ RUN if [ -n "${NEWRELIC_AGENT_VERSION}" ] && ! echo "${NEWRELIC_AGENT_VERSION}" 
     find /etc/php -name '*newrelic.ini' -delete && \
     printf '%s\n' 'extension = "newrelic.so"' 'newrelic.daemon.logfile = "/var/log/newrelic/newrelic-daemon.log"' \
         > /etc/php/${DDEV_PHP_VERSION}/mods-available/newrelic.ini && \
+    cp /etc/php/${DDEV_PHP_VERSION}/mods-available/newrelic.ini /etc/newrelic/newrelic.ini.base && \
     cp /etc/newrelic/newrelic.cfg.template /etc/newrelic/newrelic.cfg && \
     chmod 777 /var/log/newrelic
