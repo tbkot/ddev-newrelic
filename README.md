@@ -37,6 +37,34 @@ After installation, make sure to commit the `.ddev` directory to version control
 - `ddev start`
 - `ddev newrelic on` to enable, `ddev newrelic off` to disable, `ddev newrelic status` to see status
 
+### Pinning the agent version
+
+The latest agent is installed by default. To pin a version, create `.ddev/docker-compose.newrelic-version.yaml`:
+
+```yaml
+services:
+  web:
+    build:
+      args:
+        NEWRELIC_AGENT_VERSION: "12.14.0.44"
+```
+
+Then run `ddev restart`.
+
+Use the full four-part version number. Available versions are listed in the
+[New Relic PHP agent archive](https://download.newrelic.com/php_agent/archive/).
+
+A wrong value makes the web image build fail, so the project does not start. Look for one of these messages in the
+build output:
+
+| Message | Cause | Fix |
+|---|---|---|
+| `Invalid NEWRELIC_AGENT_VERSION '<value>'. Expected format: 12.14.0.44` | The value is not a four-part version number. | Correct the value. |
+| `New Relic agent download failed (NEWRELIC_AGENT_VERSION='<value>', empty means latest).` | The version does not exist (404), or the download server is not reachable. | Check that the version is in the archive, and check your network connection. |
+
+After the fix, run `ddev restart` again. To return to the latest version, delete
+`.ddev/docker-compose.newrelic-version.yaml`.
+
 ## Credits
 
 **Contributed and maintained by [@tbkot](https://github.com/tbkot)**

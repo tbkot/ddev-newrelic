@@ -30,7 +30,7 @@ function enable_newrelic {
   phpdismod xhprof xdebug blackfire
   phpenmod -v ${DDEV_PHP_VERSION} newrelic
   sudo /etc/init.d/newrelic-daemon start
-  killall -USR2 php-fpm && killall -HUP nginx
+  killall -USR2 php-fpm
   echo "✅ Enabled New Relic PHP extension and started daemon"
   exit
 }
@@ -61,13 +61,12 @@ function get_newrelic_status {
   fi
 }
 
-if [ $# -eq 0 ] ; then
-  enable_newrelic
-fi
+function usage {
+  echo "Usage: ddev newrelic [on|off|status]"
+}
 
-case $1 in
+case ${1:-} in
   on|true|enable|start)
-    disable_xdebug
     enable_newrelic
     ;;
   off|false|disable|stop)
@@ -76,8 +75,12 @@ case $1 in
   status)
     get_newrelic_status
     ;;
+  "")
+    usage
+    ;;
   *)
-    echo "Invalid argument: $1"
-    echo "Usage: ddev newrelic [on|off|status]"
+    echo "Invalid argument: $1" >&2
+    usage >&2
+    exit 1
     ;;
 esac
